@@ -67,10 +67,10 @@ namespace vsg
     class VSG_DECLSPEC BVHIntersectionProxy : public Inherit<IntersectionProxy, BVHIntersectionProxy>
     {
     public:
-        using Indices = std::variant<ref_ptr<const ubyteArray>, ref_ptr<const ushortArray>, ref_ptr<const uintArray>>;
+        using IndexBuffer = std::variant<ref_ptr<const ubyteArray>, ref_ptr<const ushortArray>, ref_ptr<const uintArray>>;
 
         BVHIntersectionProxy();
-        BVHIntersectionProxy(Node* in_original, ArrayState* in_arrayState, const Indices& in_indices);
+        BVHIntersectionProxy(Node* in_original, ArrayState* in_arrayState, const IndexBuffer& in_indexBuffer);
         BVHIntersectionProxy(const BVHIntersectionProxy& rhs, const CopyOp& copyop = {});
 
         void rebuild(uint32_t minLeafSize);
@@ -124,7 +124,7 @@ namespace vsg
         std::vector<TriangleMetadata, allocator_affinity_data<TriangleMetadata>> triangleMetadata;
 
         ref_ptr<ArrayState> arrayState;
-        Indices indices;
+        IndexBuffer indexBuffer;
     };
     VSG_type_name(vsg::BVHIntersectionProxy);
 
@@ -193,7 +193,7 @@ namespace vsg
     public:
         using NodePath = std::vector<Node*>;
         using ArrayStateStack = std::vector<ref_ptr<ArrayState>>;
-        using Indices = std::variant<ref_ptr<const ubyteArray>, ref_ptr<const ushortArray>, ref_ptr<const uintArray>>;
+        using IndexBuffer = std::variant<ref_ptr<const ubyteArray>, ref_ptr<const ushortArray>, ref_ptr<const uintArray>>;
         struct IntersectableDescendant
         {
             Node* node;
@@ -244,7 +244,7 @@ namespace vsg
     protected:
         ArrayStateStack arrayStateStack;
         NodePath nodePath;
-        Indices indices;
+        IndexBuffer indexBuffer;
         std::map<const Node*, std::vector<IntersectableDescendant>> intersectableDescendants;
         std::unique_ptr<BypassCostEstimator> bypassCostEstimator;
         uint32_t checkOnly;

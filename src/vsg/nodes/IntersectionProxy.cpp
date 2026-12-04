@@ -76,13 +76,13 @@ BVHIntersectionProxy::BVHIntersectionProxy() :
 {
 }
 
-BVHIntersectionProxy::BVHIntersectionProxy(Node* in_original, ArrayState* in_arrayState, const Indices& in_indices) :
+BVHIntersectionProxy::BVHIntersectionProxy(Node* in_original, ArrayState* in_arrayState, const IndexBuffer& in_indexBuffer) :
     Inherit(in_original),
     internalNodes(),
     bounds(),
     boundingVolumeHeirarchy(NodeRef{0u, 0u}),
     arrayState(in_arrayState->cloneArrayState()),
-    indices(in_indices)
+    indexBuffer(in_indexBuffer)
 {
     original->accept(*arrayState);
 }
@@ -95,7 +95,7 @@ BVHIntersectionProxy::BVHIntersectionProxy(const BVHIntersectionProxy& rhs, cons
     boundingVolumeHeirarchy(rhs.boundingVolumeHeirarchy),
     triangleMetadata(rhs.triangleMetadata),
     arrayState(rhs.arrayState),
-    indices(rhs.indices)
+    indexBuffer(rhs.indexBuffer)
 {
 }
 
@@ -147,7 +147,7 @@ void vsg::BVHIntersectionProxy::rebuild(uint32_t minLeafSize)
         metadata.reserve(inputTriangles.size());
 
         auto getIndex = [&](uint32_t i) -> uint32_t {
-            return std::visit([=](auto&& arrayPtr) { return uint32_t((*arrayPtr)[i]); }, indices);
+            return std::visit([=](auto&& arrayPtr) { return uint32_t((*arrayPtr)[i]); }, indexBuffer);
         };
 
         for (uint32_t instanceIndex = vertexIndexDraw->firstInstance; instanceIndex < lastIndex; ++instanceIndex)
@@ -197,7 +197,7 @@ void vsg::BVHIntersectionProxy::rebuild(uint32_t minLeafSize)
         metadata.reserve(inputTriangles.size());
 
         auto getIndex = [&](uint32_t i) -> uint32_t {
-            return std::visit([=](auto&& arrayPtr) { return uint32_t((*arrayPtr)[i]); }, indices);
+            return std::visit([=](auto&& arrayPtr) { return uint32_t((*arrayPtr)[i]); }, indexBuffer);
         };
 
         for (uint32_t instanceIndex = drawIndexed->firstInstance; instanceIndex < lastIndex; ++instanceIndex)
@@ -358,9 +358,8 @@ void vsg::BVHIntersectionProxy::intersect(LineSegmentIntersector& lineSegmentInt
     const value_type epsilon = 1e-10;
 
     vec_type start(ls.start);
-    vec_type end(ls.end);
 
-    vec_type d = end - start;
+    vec_type d = vec_type(ls.end) - start;
     vec_type inv_d(1.0 / d.x, 1.0 / d.y, 1.0 / d.z);
 
     auto intersectBox = [&](const box& bound) {
@@ -489,16 +488,16 @@ void BVHIntersectionProxy::read(Input& input)
         }
     }
     input.readObject("arrayState", arrayState);
-    ref_ptr<const Object> inIndices;
-    input.readObject("indices", inIndices);
-    if (!inIndices)
-        indices = {};
-    else if (inIndices->is_compatible(typeid(ubyteArray)))
-        indices = ref_ptr(static_cast<const ubyteArray*>(inIndices.get()));
-    else if (inIndices->is_compatible(typeid(ushortArray)))
-        indices = ref_ptr(static_cast<const ushortArray*>(inIndices.get()));
-    else if (inIndices->is_compatible(typeid(uintArray)))
-        indices = ref_ptr(static_cast<const uintArray*>(inIndices.get()));
+    ref_ptr<const Object> inBuffer;
+    input.readObject("indexBuffer", inBuffer);
+    if (!inBuffer)
+        indexBuffer = {};
+    else if (inBuffer->is_compatible(typeid(ubyteArray)))
+        indexBuffer = ref_ptr(static_cast<const ubyteArray*>(inBuffer.get()));
+    else if (inBuffer->is_compatible(typeid(ushortArray)))
+        indexBuffer = ref_ptr(static_cast<const ushortArray*>(inBuffer.get()));
+    else if (inBuffer->is_compatible(typeid(uintArray)))
+        indexBuffer = ref_ptr(static_cast<const uintArray*>(inBuffer.get()));
 }
 
 void BVHIntersectionProxy::write(Output& output) const
@@ -526,7 +525,7 @@ void BVHIntersectionProxy::write(Output& output) const
         output.write("metadatum", metadatum.index0, metadatum.index1, metadatum.index2, metadatum.instance);
     }
     output.writeObject("arrayState", arrayState);
-    std::visit([&](auto&& arrayPtr) { output.writeObject("indices", arrayPtr); }, indices);
+    std::visit([&](auto&& arrayPtr) { output.writeObject("indexBuffer", arrayPtr); }, indexBuffer);
 }
 
 BypassIntersectionProxy::BypassIntersectionProxy() :
@@ -809,7 +808,7 @@ std::optional<ref_ptr<Object>> IntersectionOptimizeVisitor::apply(Node& node)
 
         // We're finished with this scenegraph, get the visitor ready to process the next one
         intersectableDescendants.clear();
-        indices = {};
+        indexBuffer = {};
 
         return proxy;
     }
@@ -840,7 +839,7 @@ std::optional<ref_ptr<Object>> IntersectionOptimizeVisitor::apply(VertexDraw& ve
     if (checkOnly)
         return std::nullopt;
 
-    auto optimized = BVHIntersectionProxy::create(&vertexDraw, arrayStateStack.back(), Indices{});
+    auto optimized = BVHIntersectionProxy::create(&vertexDraw, arrayStateStack.back(), IndexBuffer{});
     optimized->rebuild(minLeafSize);
 
     if (!nodePath.empty())
@@ -857,7 +856,7 @@ std::optional<ref_ptr<Object>> IntersectionOptimizeVisitor::apply(VertexIndexDra
     if (checkOnly)
         return std::nullopt;
 
-    auto optimized = BVHIntersectionProxy::create(&vertexIndexDraw, arrayStateStack.back(), indices);
+    auto optimized = BVHIntersectionProxy::create(&vertexIndexDraw, arrayStateStack.back(), indexBuffer);
     optimized->rebuild(minLeafSize);
 
     if (!nodePath.empty())
@@ -959,19 +958,19 @@ std::optional<ref_ptr<Object>> IntersectionOptimizeVisitor::apply(BufferInfo& bu
 
 std::optional<ref_ptr<Object>> IntersectionOptimizeVisitor::apply(ubyteArray& array)
 {
-    indices = ref_ptr<const ubyteArray>(&array);
+    indexBuffer = ref_ptr<const ubyteArray>(&array);
     return std::nullopt;
 }
 
 std::optional<ref_ptr<Object>> IntersectionOptimizeVisitor::apply(ushortArray& array)
 {
-    indices = ref_ptr<const ushortArray>(&array);
+    indexBuffer = ref_ptr<const ushortArray>(&array);
     return std::nullopt;
 }
 
 std::optional<ref_ptr<Object>> IntersectionOptimizeVisitor::apply(uintArray& array)
 {
-    indices = ref_ptr<const uintArray>(&array);
+    indexBuffer = ref_ptr<const uintArray>(&array);
     return std::nullopt;
 }
 
@@ -980,7 +979,7 @@ std::optional<ref_ptr<Object>> IntersectionOptimizeVisitor::apply(Draw& draw)
     if (checkOnly)
         return std::nullopt;
 
-    auto optimized = BVHIntersectionProxy::create(&draw, arrayStateStack.back(), Indices{});
+    auto optimized = BVHIntersectionProxy::create(&draw, arrayStateStack.back(), IndexBuffer{});
     optimized->rebuild(minLeafSize);
 
     if (!nodePath.empty())
@@ -995,7 +994,7 @@ std::optional<ref_ptr<Object>> IntersectionOptimizeVisitor::apply(DrawIndexed& d
     if (checkOnly)
         return std::nullopt;
 
-    auto optimized = BVHIntersectionProxy::create(&drawIndexed, arrayStateStack.back(), indices);
+    auto optimized = BVHIntersectionProxy::create(&drawIndexed, arrayStateStack.back(), indexBuffer);
     optimized->rebuild(minLeafSize);
 
     if (!nodePath.empty())
